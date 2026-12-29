@@ -1,173 +1,144 @@
 # Ollama MCP Server
 
-A comprehensive Model Context Protocol (MCP) server for Ollama integration with advanced features including script management, multi-agent workflows, and process leak prevention.
+A clean, modern [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server wrapping the [Ollama](https://ollama.com/) REST API, built on **MCP Python SDK v2** (`MCPServer`) and **`httpx`**.
 
-## 🌟 Features
+## Features
 
-- **🔄 Async Job Management**: Execute long-running tasks in the background
-- **📝 Script Templates**: Create reusable prompt templates with variable substitution
-- **🤖 Fast-Agent Integration**: Multi-agent workflows (chain, parallel, router, evaluator)
-- **🛡️ Process Leak Prevention**: Proper cleanup and resource management
-- **📊 Comprehensive Monitoring**: Job tracking, status monitoring, and output management
-- **🎯 Built-in Prompts**: Interactive guidance templates for common tasks
-- **⚡ Multiple Model Support**: Work with any locally installed Ollama model
+- **Full Ollama REST API**: `generate`, multi-turn `chat`, `embed`, `list_models`, `show_model`, `list_running_models`, `unload_model`, and streaming `pull_model`.
+- **Reasoning & structured output support**: Pass `think` (`true`/`false`/`"low"`/`"medium"`/`"high"`), `output_format` (`"text"`, `"json"`, or a JSON schema object), `keep_alive`, and properly nested `options` (`temperature`, `max_tokens`/`num_predict`, `num_ctx`, `top_p`, `seed`, `stop`).
+- **Bounded async jobs**: Run long `generate`, `chat`, `run_template`, or `pull_model` calls with `wait_for_result=false`, persisted atomically as JSON under `outputs/` with cancellation and clean shutdown.
+- **Safe prompt templates**: Reusable `.txt` templates under `scripts/` with single-pass `{variable}` substitution (preserving literal JSON braces) and optional `SYSTEM:` header parsing.
+- **MCP Resources & Prompts**: Live JSON resources (`ollama://models`, `ollama://running`, `ollama://templates`) and guided MCP prompts.
+- **Clean stdio transport**: Logs strictly to `stderr`; never writes debug noise to `stdout`.
+- **Path-traversal protection**: Validates all template names and job IDs and constrains file access within configured directories.
 
-## 🚀 Quick Start
+## Prerequisites
 
-### Prerequisites
-- Python 3.8+ with [uv](https://docs.astral.sh/uv/) package manager
-- [Ollama](https://ollama.ai/) installed and running
-- [Claude Desktop](https://claude.ai/download) for MCP integration
+- Python 3.11+
+- [uv](https://docs.astral.sh/uv/)
+- [Ollama](https://ollama.com/) running locally (`ollama serve`) or reachable via `OLLAMA_HOST`
 
-### Installation
-
-1. **Setup Environment**:
-Be advised- This readme was revised by a less than concientious AI.
+## Installation
 
 ```bash
-cd /path/to/ollama-mcp-server
-uv venv --python 3.12 --seed
-source .venv/bin/activate
-uv add mcp[cli] python-dotenv
+git clone <repo-url> ollama-mcp-server
+cd ollama-mcp-server
+uv sync
 ```
 
-2. **Configure Claude Desktop**:
-Copy configuration from `example_of_bad_ai_gen_mcp_config_do_not_use.json` (Don't lol. Use the example_claude_desktop_config.json)to your Claude Desktop config file:
-- **Linux**: `~/.config/Claude/claude_desktop_config.json`
-- **macOS**: `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Windows**: `%APPDATA%\Claude\claude_desktop_config.json`
+## MCP Client Configuration
 
-3. **Update paths** in the config to match your system
+Copy [example_claude_desktop_config.json](example_claude_desktop_config.json) into your MCP client config (for Claude Desktop: `~/.config/Claude/claude_desktop_config.json` on Linux, `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS, `%APPDATA%\Claude\claude_desktop_config.json` on Windows) and replace `/path/to/ollama-mcp-server` with your checkout path:
 
-4. **Restart Claude Desktop**
-
-## 🛠️ Available Tools
-
-### Core Operations
-- `list_ollama_models` - Show all available Ollama models
-- `run_ollama_prompt` - Execute prompts with any model (sync/async)
-- `get_job_status` - Check job completion status
-- `list_jobs` - View all running and completed jobs
-- `cancel_job` - Stop running jobs
-
-### Script Management
-- `save_script` - Create reusable prompt templates
-- `list_scripts` - View saved templates
-- `get_script` - Read template content
-- `run_script` - Execute templates with variables
-
-### Fast-Agent Workflows
-- `create_fastagent_script` - Single-agent scripts
-- `create_fastagent_workflow` - Multi-agent workflows
-- `run_fastagent_script` - Execute agent workflows
-- `list_fastagent_scripts` - View available workflows
-
-### System Integration
-- `run_bash_command` - Execute system commands safely
-- `run_workflow` - Multi-step workflow execution
-
-## 📖 Built-in Prompts
-
-Interactive prompts to guide common tasks:
-- `ollama_guide` - Interactive user guide
-- `ollama_run_prompt` - Simple prompt execution
-- `model_comparison` - Compare multiple models
-- `fast_agent_workflow` - Multi-agent workflows
-- `script_executor` - Template execution
-- `batch_processing` - Multiple prompt processing
-- `iterative_refinement` - Content improvement workflows
-
-## 📁 Directory Structure
-
+```json
+{
+  "mcpServers": {
+    "ollama": {
+      "command": "uv",
+      "args": [
+        "--directory",
+        "/path/to/ollama-mcp-server",
+        "run",
+        "ollama-mcp-server"
+      ],
+      "env": {
+        "OLLAMA_HOST": "http://localhost:11434"
+      }
+    }
+  }
+}
 ```
+
+### Alternative Transports
+
+```bash
+uv run ollama-mcp-server                      # stdio (default)
+uv run ollama-mcp-server --transport sse
+uv run ollama-mcp-server --transport streamable-http
+```
+
+## Environment Variables
+
+| Variable | Default | Description |
+| --- | --- | --- |
+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama daemon URL (`http://` is added if omitted). |
+| `OLLAMA_MCP_ROOT` | Repo root (or `~/.local/share/ollama-mcp-server`) | Base directory for `scripts/` and `outputs/`. |
+| `OLLAMA_TIMEOUT` | `300.0` | HTTP request timeout in seconds (streaming pulls have no read timeout). |
+| `OLLAMA_MAX_CONCURRENT_JOBS` | `4` | Maximum concurrent background jobs. |
+
+## Tools
+
+| Group | Tool | Description |
+| --- | --- | --- |
+| Models | `list_models` | List installed models (`GET /api/tags`) with sizes and capabilities. |
+| Models | `show_model` | Show detailed model metadata (`POST /api/show`). |
+| Models | `list_running_models` | List models currently loaded in RAM/VRAM (`GET /api/ps`). |
+| Models | `unload_model` | Immediately unload a model (`keep_alive: 0`). |
+| Models | `pull_model` | Download a model (`POST /api/pull`, async by default; reports progress when sync). |
+| Inference | `generate` | Single-prompt completion (`POST /api/generate`), sync or async. |
+| Inference | `chat` | Multi-turn chat completion (`POST /api/chat`), sync or async. |
+| Inference | `embed` | Vector embeddings for a string or batch of strings (`POST /api/embed`). |
+| Jobs | `get_job_status` | Get status and result/error of an async job. |
+| Jobs | `list_jobs` | List persisted jobs sorted newest-first with optional status filter. |
+| Jobs | `cancel_job` | Cancel a running async job. |
+| Templates | `save_template` | Save or overwrite a prompt template (supports `{var}` and `SYSTEM:`). |
+| Templates | `list_templates` | List saved templates and their detected variables. |
+| Templates | `get_template` | Read a template's content and metadata. |
+| Templates | `delete_template` | Delete a saved template. |
+| Templates | `run_template` | Render a saved template and run it with a model, sync or async. |
+
+## Resources
+
+- `ollama://models` — JSON list of installed models
+- `ollama://running` — JSON list of models currently loaded in memory
+- `ollama://templates` — JSON list of saved prompt templates
+
+## Prompts
+
+- `ollama_guide` — Quick-start guide for available tools and resources
+- `model_comparison` — Compare responses across multiple models for one prompt
+- `run_template_prompt` — Validate variables and run a saved prompt template
+- `model_benchmark` — Evaluate a model's quality, token counts, and latency
+
+## Project Layout
+
+```text
 ollama-mcp-server/
 ├── src/ollama_mcp_server/
-│   └── server.py                 # Main server code
-├── outputs/                      # Generated output files
-├── scripts/                      # Saved script templates
-├── workflows/                    # Workflow definitions
-├── fast-agent-scripts/          # Fast-agent Python scripts
-├── prompts/                      # Usage guides
-│   ├── tool_usage_guide.md
-│   ├── prompt_templates_guide.md
-│   └── setup_guide.md
-├── example_mcp_config.json      # Claude Desktop config
-└── README.md
+│   ├── __init__.py       # Package version and exports
+│   ├── __main__.py       # `python -m ollama_mcp_server` entry point
+│   ├── config.py         # Settings, host normalization, path-safety helpers
+│   ├── client.py         # Async httpx wrapper for Ollama REST API
+│   ├── templates.py      # Atomic prompt template storage & single-pass renderer
+│   ├── jobs.py           # Bounded async JobManager with JSON persistence
+│   └── server.py         # MCPServer wiring (tools, resources, prompts, CLI)
+├── scripts/
+│   └── demo_script.txt   # Example prompt template
+├── examples/
+│   └── modelfiles/       # Example custom Ollama Modelfiles
+├── tests/                # pytest unit, security, and MCP integration suite
+├── example_claude_desktop_config.json
+└── pyproject.toml
 ```
 
-## 🔧 Development
+## Example Modelfiles
 
-### Run Development Server
+Custom Ollama Modelfiles are stored under `examples/modelfiles/`:
+
+- `ASEKE-Qwen-Modelfile`
+- `ai-writer-toolkit-qwen-modelfile`
+- `devstral_modelfile`
+- `qwen3coder_modelfile`
+- `sap3e_areke_ai_version_modelfile`
+
+## Development
+
 ```bash
-cd ollama-mcp-server
-uv run python -m ollama_mcp_server.server
+uv sync --dev
+uv run ruff check src tests
+uv run pytest -v
 ```
 
-### Debug with MCP Inspector
-```bash
-mcp dev src/ollama_mcp_server/server.py
-```
+## License
 
-## 🛡️ Process Management
-
-The server includes comprehensive process leak prevention:
-- **Signal Handling**: Proper SIGTERM/SIGINT handling
-- **Background Task Tracking**: All async tasks monitored
-- **Resource Cleanup**: Automatic process termination
-- **Memory Management**: Prevents accumulation of zombie processes
-
-Monitor health with:
-```bash
-ps aux | grep mcp | wc -l  # Should show <10 processes
-```
-
-## 📊 Usage Examples
-
-### Simple Prompt Execution
-```
-1. Use "ollama_run_prompt" prompt in Claude
-2. Specify model and prompt text
-3. Get immediate results
-```
-
-### Multi-Agent Workflow
-```
-1. Use "fast_agent_workflow" prompt
-2. Choose workflow type (chain/parallel/router/evaluator)
-3. Define agents and initial prompt
-4. Monitor execution
-```
-
-### Script Templates
-```
-1. Create template with save_script
-2. Use variables: {variable_name}
-3. Execute with run_script
-4. Pass JSON variables object
-```
-
-## 🚨 Troubleshooting
-
-**Model not found**: Use `list_ollama_models` for exact names
-**Connection issues**: Start Ollama with `ollama serve`
-**High process count**: Server now prevents leaks automatically
-**Job stuck**: Use `cancel_job` to stop problematic tasks
-
-## 🤝 Contributing
-
-1. Follow the MCP Python SDK development guidelines
-2. Use proper type hints and docstrings
-3. Test all new features thoroughly
-4. Ensure process cleanup in all code paths
-
-## 📄 License
-
-This project follows the same license terms as the MCP Python SDK.
-
-## 🙏 Acknowledgments
-
-Built on the [Model Context Protocol](https://modelcontextprotocol.io/) and [Ollama](https://ollama.ai/) with process management patterns from MCP best practices.
-
----
-
-**Ready to get started?** Check the `prompts/setup_guide.md` for detailed installation instructions!
+MIT

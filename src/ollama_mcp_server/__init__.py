@@ -1,5 +1,7 @@
-"""
-Ollama MCP Server package.
-"""
+"""Ollama MCP Server package."""
 
-__version__ = "0.1.0"
+from .server import create_server, main, mcp
+
+__version__ = "0.2.0"
+
+__all__ = ["__version__", "create_server", "main", "mcp"]

@@ -1,18 +1,22 @@
-# Python-generated files
+# Python bytecode and packaging
 __pycache__/
-*.py[oc]
+*.py[cod]
 build/
 dist/
-wheels/
-*.egg-info
+*.egg-info/
 
-# Virtual environments
+# Virtual environments and lockfile
 .venv/
 venv/
 env/
 ENV/
-
 uv.lock
-outputs
-fastagent.config.yaml
-archive/
+
+# Local config and runtime outputs
+.env
+outputs/
+
+# Testing and linting caches
+.pytest_cache/
+.ruff_cache/
+.coverage

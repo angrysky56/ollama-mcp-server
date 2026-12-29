@@ -1,8 +1,6 @@
-"""
-Entry point for the Ollama MCP Server.
-"""
+"""Module entry point for ``python -m ollama_mcp_server``."""
 
-from .server import mcp
+from .server import main
 
 if __name__ == "__main__":
-    mcp.run()
+    main()

@@ -1,13 +1,16 @@
 {
   "mcpServers": {
-    "OllamaMCPServer": {
+    "ollama": {
       "command": "uv",
       "args": [
         "--directory",
-        "/home/ty/Repositories/ai_workspace/ollama-mcp-server/src/ollama_mcp_server",
+        "/path/to/ollama-mcp-server",
         "run",
-        "server.py"
-      ]
+        "ollama-mcp-server"
+      ],
+      "env": {
+        "OLLAMA_HOST": "http://localhost:11434"
+      }
     }
   }
 }
